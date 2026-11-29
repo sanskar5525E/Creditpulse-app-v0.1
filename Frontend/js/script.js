@@ -557,7 +557,7 @@ function applyTheme(theme) {
     const od = Number(m.overdue_amount) || 0;
     const daysLate = Number(m.days_late) || 0;
     const limit = Number(c.credit_limit) || 0;
-    const used = limit > 0 ? Math.round((balance / limit) * 100) : 0;
+    const used = limit > 0 ? Math.min(100, Math.round((balance / limit) * 100)) : 0;
     const avail = limit - balance;
     const tel = telFromPhone(c.phone);
     customerCard.innerHTML =
