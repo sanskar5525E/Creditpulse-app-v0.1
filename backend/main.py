@@ -15,7 +15,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "https://creditpulse-frontend.vercel.app",
+        "https://credit-saver.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
