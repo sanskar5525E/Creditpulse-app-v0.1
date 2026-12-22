@@ -1,6 +1,3 @@
-import { supabase } from './supabase.js';
-import { saveSession } from './js/session_db.js';
-
 const form = document.getElementById('loginForm');
 const emailInput = document.getElementById('email');
 const passwordInput = document.getElementById('password');
@@ -20,23 +17,25 @@ function clearError() {
   errorBox.style.display = 'none';
 }
 
-// Password show/hide toggle
-togglePasswordBtn?.addEventListener('click', (e) => {
-  e.preventDefault();
-  const isHidden = passwordInput.type === 'password';
-  passwordInput.type = isHidden ? 'text' : 'password';
-  togglePasswordBtn.setAttribute('title', isHidden ? 'Hide password' : 'Show password');
+togglePasswordBtn?.addEventListener('click', () => {
+  if (!passwordInput) return;
 
-  togglePasswordBtn.textContent = isHidden ? 'Hide' : 'Show';
+  const showPassword = passwordInput.type === 'password';
+  passwordInput.type = showPassword ? 'text' : 'password';
+
+  const label = showPassword ? 'Hide password' : 'Show password';
+  togglePasswordBtn.setAttribute('aria-label', label);
+  togglePasswordBtn.setAttribute('title', label);
+  eyeIcon?.classList.toggle('is-visible', showPassword);
 });
 
 async function handleSignIn(email, password) {
+  const { supabase } = await import('./supabase.js');
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     showError(error.message);
     return;
   }
-  // Persist session tokens so app can restore without re-login
   try {
     if (data?.session) {
       const s = {
@@ -46,6 +45,7 @@ async function handleSignIn(email, password) {
       };
       localStorage.setItem('cp_session', JSON.stringify(s));
       try {
+        const { saveSession } = await import('./js/session_db.js');
         await saveSession(s);
       } catch (e) {
         console.warn('session_db save failed', e);
@@ -58,6 +58,7 @@ async function handleSignIn(email, password) {
 }
 
 async function handleSignUp(email, password) {
+  const { supabase } = await import('./supabase.js');
   const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) {
     showError(error.message);
@@ -76,6 +77,7 @@ async function handleSignUp(email, password) {
       };
       localStorage.setItem('cp_session', JSON.stringify(s));
       try {
+        const { saveSession } = await import('./js/session_db.js');
         await saveSession(s);
       } catch (e) {
         console.warn('session_db save failed', e);
