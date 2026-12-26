@@ -279,11 +279,13 @@ if (item.op === "saveSettings") {
 
 async function flushQueue() {
   if (flushLock || browserSaysOffline()) return { skipped: true };
-  const token = await getAccessToken();
-  if (!token) return { skipped: true, reason: "no-session" };
 
+  // Acquire the lock before the first await so two flushes cannot start together.
   flushLock = true;
   try {
+    const token = await getAccessToken();
+    if (!token) return { skipped: true, reason: "no-session" };
+
     let pending = await db.listPending();
     pending.sort((a, b) => {
       if (a.op === "clearAll") return -1;
@@ -293,25 +295,45 @@ async function flushQueue() {
       return a.id - b.id;
     });
 
+    const failed = [];
+
     for (const item of pending) {
       if (browserSaysOffline()) break;
+
+      // A transaction cannot sync until its local customer ID is replaced.
       if (item.op === "createTransaction" && isLocalId(item.payload?.customer_id)) {
         continue;
       }
+
       try {
         await applyPending(item);
         await db.removePending(item.id);
       } catch (err) {
         const kind = classifyFailure(err);
+
         if (kind === "reject") {
+          // Keep existing rejection policy: permanently invalid items are removed.
           await db.removePending(item.id);
           console.warn("Dropped pending change the server rejected", item.op, err.message);
           continue;
         }
-        break;
+
+        // Preserve this item for a later retry, but don't block other queue items.
+        failed.push({ id: item.id, op: item.op, kind, message: err.message });
+
+        // These failures affect every following request, so stop this run.
+        if (kind === "auth" || kind === "offline") break;
+
+        // Retryable/ambiguous item-level failure: move on to the next item.
+        continue;
       }
     }
-    return { ok: true };
+
+    if (failed.length) {
+      console.warn("Some pending changes remain queued; other items were still processed:", failed);
+    }
+
+    return { ok: true, failed: failed.length };
   } finally {
     flushLock = false;
   }
