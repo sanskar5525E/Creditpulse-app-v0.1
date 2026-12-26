@@ -6,6 +6,7 @@ const API_BASE = "https://creditpulse-app-v0-1.onrender.com/api";
 const REQUEST_TIMEOUT_MS = 8000;
 
 let flushLock = false;
+let flushRequested = false;
 let onlineTimer = 0;
 
 function isLocalId(id) {
@@ -278,7 +279,13 @@ if (item.op === "saveSettings") {
 }
 
 async function flushQueue() {
-  if (flushLock || browserSaysOffline()) return { skipped: true };
+  if (browserSaysOffline()) return { skipped: true };
+  if (flushLock) {
+    // Remember that another flush was requested while this one was running.
+    // The active flush will schedule a follow-up after releasing the lock.
+    flushRequested = true;
+    return { skipped: true, reason: "flush-in-progress" };
+  }
 
   // Acquire the lock before the first await so two flushes cannot start together.
   flushLock = true;
@@ -336,6 +343,12 @@ async function flushQueue() {
     return { ok: true, failed: failed.length };
   } finally {
     flushLock = false;
+
+    // A timer or queue event may have requested a flush while the lock was held.
+    if (flushRequested) {
+      flushRequested = false;
+      if (!browserSaysOffline()) scheduleFlush();
+    }
   }
 }
 
